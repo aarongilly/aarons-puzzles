@@ -122,6 +122,7 @@ footer a {
   margin-top: 0px;
   padding: 0.5rem;
   text-align: center;
+  box-shadow: 0 4px 8px rgb(0 0 0 / 15%);
 }
 
 /* Subtle color changing glow effect */
