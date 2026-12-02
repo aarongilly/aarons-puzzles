@@ -6,7 +6,7 @@ const GAME_SOUNDS = {
   "wheres-dad": "assets/wheres_dad.m4a",
   knight: "assets/knight.mp3", wizard: "assets/wizard.wav",
   "boss-beat": "assets/boss-beat.mp3", fireball: "assets/fireball.wav",
-  "monkey-jump": "assets/monkey-jump.wav",
+  "monkey-jump": ["assets/monkey-jump-1.m4a", "assets/monkey-jump-2.m4a"],
 };
 // Register a new clip above, then change just its outcome mapping here.
 const ACTION_SOUNDS = { empty: "ya", gate: "ya", enemy: "ya", inspect: "ya", tree: "ya", pickup: "ya", cast: "ya" };
@@ -35,52 +35,88 @@ function getInteractionSound(result) {
 }
 
 function createGameAudio(sources = GAME_SOUNDS) {
-  const clips = new Map(Object.entries(sources).map(([name, source]) => {
-    const clip = new Audio(source);
-    clip.preload = "auto";
-    clip.volume = 0.8;
-    return [name, clip];
-  }));
-  let unlocked = false;
+  const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+  let context;
+  try {
+    context = Context ? new Context({ latencyHint: "interactive" }) : null;
+  } catch {
+    context = null;
+  }
+  const output = context?.createGain();
+  if (output) {
+    output.gain.value = 0.8;
+    output.connect(context.destination);
+  }
+  const sounds = new Map(Object.entries(sources).map(([name, source]) =>
+    [name, Array.isArray(source) ? source : [source]]));
+  const buffers = new Map();
+  const nextVariants = new Map();
+  const playing = new Map();
   let unlocking = null;
+  let preloading = null;
 
-  // Call from a user gesture, including when a saved game resumes on page load.
-  function unlock() {
-    if (unlocked) return Promise.resolve(true);
-    if (unlocking) return unlocking;
-    unlocking = Promise.all([...clips.values()].map(async clip => {
-      clip.muted = true;
+  function preload() {
+    if (preloading) return preloading;
+    // Fetch and decode each asset once, independently of gestures or playback.
+    // A broken asset stays silent without retrying or blocking other sounds.
+    preloading = Promise.all([...new Set([...sounds.values()].flat())].map(async path => {
+      if (!context) return false;
       try {
-        await clip.play();
-        clip.pause();
-        clip.currentTime = 0;
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        buffers.set(path, buffer);
         return true;
-      } catch {
+      } catch (error) {
+        console.warn(`Could not load sound: ${path}`, error);
         return false;
-      } finally {
-        clip.muted = false;
       }
-    })).then(results => {
-      unlocked = results.every(Boolean);
-      unlocking = null;
-      return unlocked;
-    });
-    return unlocking;
+    })).then(results => results.every(Boolean));
+    return preloading;
   }
 
+  // Only unlock the shared audio output in a user gesture. Never play every clip
+  // to prime it: one missing file used to restart that work on every key/click.
+  function unlock() {
+    if (!context || context.state === "closed") return Promise.resolve(false);
+    if (context.state === "running") return Promise.resolve(true);
+    if (unlocking) return unlocking;
+    try {
+      unlocking = context.resume().then(() => context.state === "running", () => false)
+        .finally(() => { unlocking = null; });
+      return unlocking;
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+
+  void preload();
   return {
+    preload,
     unlock,
     async play(name) {
-      const clip = clips.get(name);
-      if (!clip) return false;
+      const variants = sounds.get(name);
+      if (!variants?.length) return false;
+      const index = nextVariants.get(name) ?? 0;
+      nextVariants.set(name, (index + 1) % variants.length);
+      const buffer = buffers.get(variants[index]);
+      // Skip an effect that is not ready rather than queue stale game feedback.
+      // No network, decoding, seeking, or waiting for unrelated files here.
+      if (!buffer || context?.state !== "running") return false;
       try {
-        if (unlocking) await unlocking;
-        clip.pause();
-        clip.currentTime = 0;
-        await clip.play();
+        const previous = playing.get(name);
+        if (previous) { previous.stop(); previous.disconnect(); }
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(output);
+        source.onended = () => {
+          source.disconnect();
+          if (playing.get(name) === source) playing.delete(name);
+        };
+        playing.set(name, source);
+        source.start();
         return true;
       } catch {
-        // Autoplay restrictions, missing files, or unsupported audio must not stop play.
         return false;
       }
     },

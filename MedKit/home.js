@@ -9,7 +9,7 @@ const HOME_PANORAMAS = {
       { id: "entry-stairs", label: "Stairs", target: "h-stairs", x: 915, y: 250, width: 60, height: 60 },
       { id: "entry-living", label: "Living room", target: "h-living", x: 1150, y: 250, width: 100, height: 80 },
       { id: "entry-music", label: "Music room", action: "detail", detail: "house-music", x: 550, y: 140, width: 130, height: 160 },
-      { id: "entry-pics", label: "Pictures", adultOnly: true, action: "detail", detail: "house-pics", x: 0, y: 140, width: 150, height: 120 },
+      { id: "entry-pics", label: "Pictures", adultOnly: true, action: "detail", detail: "house-pics", x: 10, y: 132, width: 150, height: 120 },
       { id: "entry-tv", label: "TV", action: "detail", detail: "house-tv", x: 1320, y: 70, width: 70, height: 80 },
       // { id: "entry-puzzle", adultOnly: true, label: "Inspect puzzle", action: "detail", detail: "house-puzzle", x: 450, y: 180, width: 120, height: 100 },
     ],
@@ -133,7 +133,8 @@ function restoreHomeState(saved, viewportWidth = 900, viewportHeight = 600) {
     ? saved.pano : "h-entry";
   const scene = HOME_PANORAMAS[pano];
   const viewWidth = viewportWidth * scene.height / (viewportHeight - HOME_HUD_HEIGHT);
-  const offset = Number.isFinite(saved?.offset) ? saved.offset : offsets[pano] ?? (scene.wrap === false ? (scene.width - viewWidth) / 2 : 0);
+  const offset = Number.isFinite(saved?.offset) ? saved.offset : offsets[pano] ??
+    (pano === "h-entry" ? 1400 : scene.wrap === false ? (scene.width - viewWidth) / 2 : 0);
   offsets[pano] = constrainHomeOffset(scene, offset, viewWidth);
   return { pano, offset: offsets[pano], offsets };
 }
