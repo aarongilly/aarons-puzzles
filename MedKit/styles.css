@@ -93,20 +93,10 @@ button:disabled { background: #a1a1aa; color: #27272a; cursor: not-allowed; }
 #start-game[data-kid-mode]:disabled { background: #c3ddcb; color: #40594a; }
 :focus-visible { outline: 3px solid #086b87; outline-offset: 4px; }
 .game-surface { height: auto; background: #fafafa; border: 1px solid #71717a; }
-.game-stage { position: relative; }
+.game-stage { position: relative; overflow: hidden; }
 #completion-video { position: absolute; top: 20%; left: 4%; width: 92%; aspect-ratio: 16 / 9; }
 #completion-video iframe { display: block; width: 100%; height: 100%; border: 0; }
-#completion-actions { margin: 16px auto; }
-#reset-confirmation {
-  max-width: min(440px, calc(100vw - 32px));
-  border: 1px solid #71717a;
-  border-radius: 12px;
-  padding: 24px;
-  text-align: center;
-}
-#reset-confirmation::backdrop { background: rgba(0, 0, 0, 0.6); }
-.reset-confirmation-actions { display: flex; justify-content: center; gap: 12px; }
-#reset-cancel { background: #d4d4d8; color: #242424; }
+#completion-actions { position: relative; z-index: 1; margin: 16px auto; }
 #reset-status:empty { display: none; }
 #box-view { height: auto; }
 #game-canvas { touch-action: none; user-select: none; -webkit-user-select: none; }

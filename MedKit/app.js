@@ -19,6 +19,8 @@ const COMPLETION_STORAGE_KEY = `${STORAGE_PREFIX}completion`;
 const POSITION_STORAGE_KEY = `${STORAGE_PREFIX}position`;
 const BOX_STATE_STORAGE_KEY = `${STORAGE_PREFIX}box-state`;
 const BOX_FOUND_STORAGE_KEY = `${STORAGE_PREFIX}box-found`;
+const SCORE_RUN_STORAGE_KEY = `${STORAGE_PREFIX}score-run`;
+const NAMED_RUN_STORAGE_KEY = `${STORAGE_PREFIX}named-run-started`;
 const PLAYER_NAME_STORAGE_KEY = `${STORAGE_PREFIX}player-name`;
 const GAMEPLAY_SCREENS = ["go-home", "home", "get-to-playground", "detail", "congratulations"];
 const gameAudio = createGameAudio();
@@ -41,7 +43,9 @@ const gameState = {
   kidMode: KID_MODE,
   boxFound: false,
   boxOpened: false,
-  playerName: "Player",
+  playerName: "",
+  scoreRun: null,
+  namedRunStarted: false,
   startedAt: null,
   completion: null,
   screen: "splash",
@@ -51,11 +55,19 @@ const gameState = {
   detail: restoreDetailState(null, KID_MODE),
 };
 function normalizePlayerName(value) {
-  return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, 40) || "Player" : "Player";
+  return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, 40) : "";
 }
 try {
   gameState.playerName = normalizePlayerName(JSON.parse(window.localStorage.getItem(PLAYER_NAME_STORAGE_KEY)));
 } catch { /* An optional name must not block gameplay. */ }
+try {
+  gameState.namedRunStarted = window.localStorage.getItem(NAMED_RUN_STORAGE_KEY) === "true";
+  const run = JSON.parse(window.localStorage.getItem(SCORE_RUN_STORAGE_KEY));
+  if (run && typeof run.playerName === "string" && typeof run.eligible === "boolean") {
+    gameState.scoreRun = { playerName: normalizePlayerName(run.playerName), eligible: run.eligible };
+    if (run.playerName) gameState.namedRunStarted = true;
+  }
+} catch { /* Keep the run playable if storage is unavailable. */ }
 try {
   gameState.detail = restoreDetailState(JSON.parse(window.localStorage.getItem(DETAIL_STORAGE_KEY)), KID_MODE);
 } catch {
@@ -322,11 +334,12 @@ playerNameInput?.addEventListener("input", savePlayerName);
 function updateStartGate() {
   const raw = playerNameInput?.value.trim() ?? "";
   const name = raw ? normalizePlayerName(raw) : "";
+  const needsScoreCheck = !!name && !gameState.scoreRun && !gameState.namedRunStarted;
   const longEnough = (name.match(/\p{L}/gu) ?? []).length >= 3;
   const taken = highScores.some(score => normalizePlayerName(score.name).toLowerCase() === name.toLowerCase());
-  startButton.disabled = !longEnough || !scoresReady || taken;
+  startButton.disabled = needsScoreCheck && (!longEnough || !scoresReady || taken);
   const status = document.querySelector("#player-name-status");
-  if (status) status.textContent = !longEnough ? "" :
+  if (status) status.textContent = !needsScoreCheck || !longEnough ? "" :
     !scoresReady ? "Checking high score names…" : taken ? "That name is already on the high score list. Please choose another." : "";
 }
 updateStartGate();
@@ -353,7 +366,7 @@ try {
       Number.isFinite(saved.completedAt) && saved.completedAt > 0 && saved.completedAt <= Date.now()) {
     gameState.completion = { elapsedMs: saved.elapsedMs, completedAt: saved.completedAt,
       playerName: normalizePlayerName(saved.playerName ?? gameState.playerName),
-      scoreStatus: ["submitted", "failed", "unconfigured", "preview"].includes(saved.scoreStatus) ? saved.scoreStatus : "unknown" };
+      scoreStatus: ["submitted", "failed", "unconfigured", "preview", "unranked"].includes(saved.scoreStatus) ? saved.scoreStatus : "unknown" };
   }
 } catch {
   // A corrupt result must not prevent playing the game.
@@ -375,6 +388,13 @@ try {
   }
 } catch {
   // Missing or invalid screen data falls back to the splash screen.
+}
+
+// Existing completed named games also consume the first named attempt.
+if (gameState.completion?.playerName && gameState.completion.scoreStatus !== "preview" &&
+    gameState.completion.scoreStatus !== "unranked") {
+  gameState.namedRunStarted = true;
+  try { window.localStorage.setItem(NAMED_RUN_STORAGE_KEY, "true"); } catch { /* Keep in memory. */ }
 }
 
 // A missing/corrupt result cannot resume a completed screen with an invented time.
@@ -465,9 +485,11 @@ function setScreen(nextScreen, moveFocus = true, submitScore = false) {
       (nextScreen === "box" && gameState.kidMode)) return false;
   const newCompletion = nextScreen === "congratulations" && !gameState.completion;
   if (newCompletion) {
+    if (submitScore) beginScoreRun();
     const now = Date.now();
     gameState.completion = { completedAt: now, elapsedMs: Math.max(0, now - (gameState.startedAt ?? now)),
-      playerName: gameState.playerName, scoreStatus: submitScore ? "pending" : "preview" };
+      playerName: gameState.scoreRun?.playerName ?? gameState.playerName,
+      scoreStatus: !submitScore ? "preview" : gameState.scoreRun?.eligible ? "pending" : "unranked" };
     saveCompletion();
   }
   gameState.screen = nextScreen;
@@ -480,7 +502,7 @@ function setScreen(nextScreen, moveFocus = true, submitScore = false) {
     if (status) status.textContent = "Local storage is unavailable; the current screen will not survive a reload.";
   }
   renderScreen(moveFocus);
-  if (newCompletion && submitScore) void submitHighScore();
+  if (newCompletion && gameState.completion.scoreStatus === "pending") void submitHighScore();
   return true;
 }
 
@@ -518,8 +540,6 @@ function renderScreen(moveFocus = false) {
   if (finalScores) finalScores.hidden = !isComplete;
   const completionActions = document.querySelector("#completion-actions");
   if (completionActions) completionActions.hidden = !isComplete;
-  const resetConfirmation = document.querySelector("#reset-confirmation");
-  if (!isComplete && resetConfirmation?.open) resetConfirmation.close();
   updateOutroVideo(isComplete);
 
   const developmentScreen = document.querySelector("#development-screen");
@@ -576,6 +596,7 @@ function drawCongratulations() {
   const status = { pending: "Submitting your time…", submitted: "Your time has been submitted.",
     failed: "Your time is saved here, but score submission failed.",
     unknown: "Your time is saved here. Score submission could not be confirmed.",
+    unranked: "",
     preview: "Preview only. No score was submitted.",
     unconfigured: "Your time is saved on this device." }[gameState.completion?.scoreStatus] ?? "";
   context.font = "16px Arial, sans-serif";
@@ -592,8 +613,10 @@ async function submitHighScore() {
   } catch {
     result.scoreStatus = "failed";
   }
-  saveCompletion();
-  if (gameState.screen === "congratulations") drawCongratulations();
+  if (gameState.completion === result) {
+    saveCompletion();
+    if (gameState.screen === "congratulations") drawCongratulations();
+  }
 }
 
 let scoresLoading = false;
@@ -638,9 +661,24 @@ for (const selector of ["#splash-scores-refresh", "#completion-scores-refresh"])
   document.querySelector(selector)?.addEventListener("click", () => { void loadHighScores(); });
 }
 
+// Freeze name and eligibility when a run starts, so returning to the splash
+// cannot turn an anonymous game into a scored attempt halfway through.
+function beginScoreRun() {
+  if (gameState.scoreRun) return;
+  const name = gameState.playerName;
+  gameState.scoreRun = { playerName: name, eligible: !!name && !gameState.namedRunStarted &&
+    !highScores.some(score => normalizePlayerName(score.name).toLowerCase() === name.toLowerCase()) };
+  if (name) gameState.namedRunStarted = true;
+  try {
+    if (gameState.namedRunStarted) window.localStorage.setItem(NAMED_RUN_STORAGE_KEY, "true");
+    window.localStorage.setItem(SCORE_RUN_STORAGE_KEY, JSON.stringify(gameState.scoreRun));
+  } catch { /* Keep eligibility in memory when storage is unavailable. */ }
+}
+
 function startTimer() {
   if (gameState.completion) { updateTimer(); clearInterval(timerInterval); return; }
 
+  beginScoreRun();
   if (gameState.startedAt === null) {
     gameState.startedAt = Date.now();
     try {
@@ -767,13 +805,24 @@ document.querySelector("#back-to-splash")?.addEventListener("click", () => {
   transitionScreen("BACK_TO_SPLASH");
 });
 
-function resetSavedGame() {
+function resetSavedGame(replay = false) {
   try {
+    // Flush outgoing controller saves before clearing progress for the new run.
+    platformer.stop();
+    home.stop();
+    detailView.stop();
+    boxView.stop();
     const storage = window.localStorage;
     const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
     for (const key of keys) {
-      if (key?.startsWith(STORAGE_PREFIX) && (gameState.kidMode || !key.startsWith("med-kit:kid:"))) storage.removeItem(key);
+      if (key?.startsWith(STORAGE_PREFIX) && key !== NAMED_RUN_STORAGE_KEY &&
+          (gameState.kidMode || !key.startsWith("med-kit:kid:"))) storage.removeItem(key);
     }
+    if (replay) {
+      storage.setItem(SCORE_RUN_STORAGE_KEY, JSON.stringify({ playerName: "", eligible: false }));
+      storage.setItem(SCREEN_STORAGE_KEY, JSON.stringify("go-home"));
+    }
+    gameState.completion = null;
     window.location.reload();
     return true;
   } catch {
@@ -784,19 +833,10 @@ function resetSavedGame() {
     return false;
   }
 }
-document.querySelector("#reset-save")?.addEventListener("click", resetSavedGame);
+document.querySelector("#reset-save")?.addEventListener("click", () => resetSavedGame());
 
-const resetConfirmation = document.querySelector("#reset-confirmation");
-document.querySelector("#completion-reset-save")?.addEventListener("click", () => {
-  if (gameState.screen !== "congratulations" || !resetConfirmation || resetConfirmation.open) return;
-  const status = document.querySelector("#reset-status");
-  if (status) status.textContent = "";
-  resetConfirmation.showModal();
-});
-document.querySelector("#reset-cancel")?.addEventListener("click", () => resetConfirmation?.close());
-document.querySelector("#reset-confirm")?.addEventListener("click", () => {
-  if (gameState.screen !== "congratulations" || !resetConfirmation?.open) return;
-  if (resetSavedGame()) resetConfirmation.close();
+document.querySelector("#play-again")?.addEventListener("click", () => {
+  if (gameState.screen === "congratulations") resetSavedGame(true);
 });
 
 // Restore the saved screen on every load, including reloads triggered by edits.

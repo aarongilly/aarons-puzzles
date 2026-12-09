@@ -6,7 +6,7 @@
     <meta name="description" content="Med Kit — a puzzle game from Aaron's Puzzles.">
     <title>Med Kit | Aaron's Puzzles</title>
     <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=20261209-replay-2">
     <script defer src="platformer-shapes.js"></script>
     <script defer src="platformer.js"></script>
     <script defer src="hotspots.js"></script>
@@ -16,7 +16,7 @@
     <script defer src="gamepad.js"></script>
     <script defer src="high-scores.js"></script>
     <script defer src="box-host.js"></script>
-    <script defer src="app.js"></script>
+    <script defer src="app.js?v=20261209-replay-2"></script>
   </head>
   <body>
     <main>
@@ -54,10 +54,10 @@
             <p class="splash-instructions">The game will take place within the <span style="color: red;">red box</span>.</p>
             <div class="start-options">
               <label><input id="kid-mode" type="checkbox" aria-describedby="kid-mode-description"> Kids mode</label>
-              <label class="player-name" for="player-name">Name
-                <input id="player-name" aria-describedby="player-name-status" type="text" placeholder="Player" maxlength="40" autocomplete="nickname">
+              <label class="player-name" for="player-name">Name (optional)
+                <input id="player-name" aria-describedby="player-name-status" type="text" placeholder="Optional" maxlength="40" autocomplete="nickname">
               </label>
-              <button id="start-game" type="button" disabled>Start Game</button>
+              <button id="start-game" type="button">Start Game</button>
             </div>
             <p id="kid-mode-description" class="splash-instructions" hidden>Kids mode removes the more difficult puzzle element of the game.</p>
             <p id="player-name-status" role="status"></p>
@@ -76,7 +76,8 @@
         <div id="completion-video" hidden></div>
         </div>
         <div id="completion-actions" hidden>
-          <button id="completion-reset-save" type="button">Reset Saved Game</button>
+          <button id="play-again" type="button">Play Again</button>
+          <p id="reset-status" role="status"></p>
         </div>
         <aside id="completion-high-scores" class="high-scores" aria-labelledby="completion-scores-title" hidden>
           <h2 id="completion-scores-title">High scores</h2>
@@ -85,15 +86,6 @@
           <button id="completion-scores-refresh" type="button">Refresh</button>
         </aside>
       </section>
-
-      <dialog id="reset-confirmation" aria-labelledby="reset-confirmation-title">
-        <p id="reset-confirmation-title">reset game progress to play again?</p>
-        <div class="reset-confirmation-actions">
-          <button id="reset-cancel" type="button" autofocus>Cancel</button>
-          <button id="reset-confirm" type="button">Reset</button>
-        </div>
-        <p id="reset-status" role="status"></p>
-      </dialog>
     </main>
     <footer><a href="https://aaronspuzzles.com/">Aaron's Puzzles</a> &middot; 2026</footer>
   </body>

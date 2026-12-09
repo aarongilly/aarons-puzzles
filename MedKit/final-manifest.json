@@ -3,9 +3,9 @@
   "basePath": "/MedKit/",
   "diagnostics": false,
   "files": {
-    "index.html": "cbf7beffc2128a30b8342cbac48e9d3156a7ccf8b767b1a020f496f3911f34cd",
-    "styles.css": "0f69db3a2080715a0e8e6b48f751508aac6292237034b8a735013d47fe7a804c",
-    "app.js": "25a5d768d3f64c461a6f9c094448b2b3bc8a7d63e8ebb1992b846daf6e95ed14",
+    "index.html": "8bd4de35cdb08c6314b25b4f367a12ee42f2b0ca1d5bbea9a08610b40acc840f",
+    "styles.css": "034fb3aa8d97c3a96449cd5379242e75dcdf8f704f18c30d298c86eb3c1cef4f",
+    "app.js": "11669c4a4ea08adfb8e384abb3b1adfbae1e6994fe408a8232a8bcca51b24faf",
     "platformer-shapes.js": "a818a22fdb5ea0a7de220f14c66a5878d8a09bfe3039b841e7ff2a881fffd875",
     "platformer.js": "8b067d2282ee40d55d06b8950367cf69f48a6aee975534cb54a268e21b156a19",
     "hotspots.js": "a1f84724dec41e9f1cdd1b0e9bf650232f5a7f665dc25970592e3751a46471c2",
